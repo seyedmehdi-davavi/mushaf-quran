@@ -27,9 +27,7 @@
 <p class="note" style="margin-top:-5px">فهرست، گزینه‌های شناخته‌شده/پیکربندی‌شده را نشان می‌دهد، نه تضمین پخش: پوشش «تحقیق» یا قاریان ایرانی در API ممکن است محدود باشد؛ دسترسی هر آیه هنگام درخواست سنجیده می‌شود و در صورت نبودن، پیام خطا می‌بینید.</p>
 <div id="status" class="status" role="status"></div>
 <section id="cover" class="cover"><img id="pageImage" alt="تصویر صفحه مصحف عثمان طه"><div class="zoom"><button class="btn secondary" id="zoomOut">−</button><button class="btn secondary" id="zoomReset">۱۰۰٪</button><button class="btn secondary" id="zoomIn">＋</button></div></section>
-<article id="reader" class="reader"><div id="head" class="pagehead">در حال دریافت…</div><div id="bismillah" class="bismillah"></div><div id="verses" class="verses"></div><div id="foot" class="foot"></div></article>
-<p class="note">متن و صوت از API عمومی <b>Al Quran Cloud</b> دریافت می‌شود. تصاویر صفحه از EveryAyah/مخزن عمومی صفحات استفاده می‌کنند. برای پخش، اتصال اینترنت و اجازهٔ مرورگر لازم است؛ در صورت نبودن صوت، پیام خطا نمایش داده می‌شود.</p>
-<p class="footer">منبع داده: alquran.cloud/v1 و everyayah.com | این فایل آفلاین نیست.</p>
+<article id="reader" class="reader"><div id="head" class="pagehead">در حال دریافت…</div><div id="bismillah" class="bismillah"></div><div id="verses" class="verses"></div></article>
 </main>
 <script>
 'use strict';
@@ -49,14 +47,41 @@ function status(s,error=false){$('status').textContent=s;$('status').className='
 function setup(){names.forEach((n,i)=>{let o=document.createElement('option');o.value=i+1;o.textContent=fa(i+1)+' — '+n;$('surah').append(o)});reciters.forEach((r,i)=>{let o=document.createElement('option');o.value=i;o.textContent=r.name;$('reciter').append(o)});$('reciter').title=reciters[0].ok}
 function escape(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function pageImage(){let n=String(page).padStart(3,'0');$('pageImage').src=PAGES+n+'.png';$('pageImage').onerror=()=>{status('تصویر صفحه دریافت نشد؛ نمای متنی همچنان در دسترس است.',true)}}
-function render(data){ayahs=data.ayahs||[];$('head').innerHTML=escape(ayahs[0]?.surah?.name||'مصحف عثمان طه')+'<small>صفحهٔ '+fa(page)+' | آیات '+fa(ayahs[0]?.numberInSurah||'')+' تا '+fa(ayahs[ayahs.length-1]?.numberInSurah||'')+'</small>';$('foot').textContent='﴿ '+fa(page)+' ﴾';$('bismillah').textContent=ayahs[0]?.surah?.number!==9?'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ':'';$('verses').innerHTML='';ayahs.forEach(a=>{let span=document.createElement('span');span.className='ayah';span.tabIndex=0;span.innerHTML=escape(a.text)+' <span class="num">﴿'+fa(a.numberInSurah)+'﴾</span>';span.onclick=()=>playAyah(a,span);span.onkeydown=e=>{if(e.key==='Enter')playAyah(a,span)};$('verses').append(span);let tr=document.createElement('div');tr.className='translation';tr.dataset.number=a.number;tr.textContent='در حال دریافت ترجمه…';$('verses').append(tr)});if(showTranslation)loadTranslation();}
+const BASMALA='بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
+const opensWithBasmala=a=>a?.numberInSurah===1&&a.surah?.number>1&&a.surah.number!==9;
+const bare=s=>s.normalize('NFD').replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\ufeff]/g,'').replace(/ٱ/g,'ا');
+function verseText(a,heading){if(!heading)return a.text;const words=a.text.match(/^\s*\S+\s+\S+\s+\S+\s+\S+\s+/u);return words&&bare(words[0]).trim().replace(/\s+/g,' ')==='بسم الله الرحمن الرحيم'?a.text.slice(words[0].length):a.text;}
+function render(data){
+  ayahs=data.ayahs||[];
+  const first=ayahs[0], top=$('bismillah'), verses=$('verses');
+  const fatiha=first?.surah?.number===1&&first.numberInSurah===1;
+  $('head').innerHTML=escape(first?.surah?.name||'مصحف عثمان طه')+'<small>صفحهٔ '+fa(page)+' | آیات '+fa(first?.numberInSurah||'')+' تا '+fa(ayahs.at(-1)?.numberInSurah||'')+'</small>';
+  top.textContent=opensWithBasmala(first)?BASMALA:'';
+  top.hidden=!fatiha&&!opensWithBasmala(first);
+  verses.replaceChildren();
+  ayahs.forEach((a,i)=>{
+    const separate=opensWithBasmala(a);
+    if(i>0&&a.numberInSurah===1){
+      const heading=document.createElement('div');heading.className='pagehead';heading.textContent=a.surah.name;verses.append(heading);
+      if(separate){const opening=document.createElement('div');opening.className='bismillah';opening.textContent=BASMALA;verses.append(opening);}
+    }
+    const span=document.createElement('span');span.className='ayah';span.tabIndex=0;
+    span.innerHTML=escape(verseText(a,separate))+' <span class="num">﴿'+fa(a.numberInSurah)+'﴾</span>';
+    span.onclick=()=>playAyah(a,span);span.onkeydown=e=>{if(e.key==='Enter')playAyah(a,span)};
+    (i===0&&fatiha?top:verses).append(span);
+    const tr=document.createElement('div');tr.className='translation'+(showTranslation?' show':'');tr.dataset.number=a.number;tr.textContent='در حال دریافت ترجمه…';verses.append(tr);
+  });
+  if(showTranslation)loadTranslation();
+}
 async function load(){page=Math.max(1,Math.min(604,Number($('page').value)||1));$('page').value=page;$('reader').classList.add('spin');status('در حال دریافت متن صفحه…');try{let r=await fetch(API+'/page/'+page+'/quran-uthmani');if(!r.ok)throw Error('HTTP '+r.status);let j=await r.json();if(j.code!==200)throw Error('API');render(j.data);pageImage();status('صفحه '+fa(page)+' از منبع آنلاین بارگذاری شد.')}catch(e){ayahs=[];$('head').textContent='خطا در دریافت صفحه';$('verses').innerHTML='<div class="unavailable">این صفحه آنلاین دریافت نشد. اتصال اینترنت یا دسترسی API را بررسی کنید.</div>';status('دریافت متن ناموفق بود.',true)}finally{$('reader').classList.remove('spin')}}
 async function loadTranslation(){let els=[...document.querySelectorAll('.translation')];try{let r=await fetch(API+'/page/'+page+'/fa.makarem');if(!r.ok)throw Error();let j=await r.json();let map=new Map((j.data.ayahs||[]).map(a=>[a.number,a.text]));els.forEach(e=>e.textContent=map.get(Number(e.dataset.number))||'ترجمه برای این آیه موجود نیست.')}catch(e){els.forEach(e=>e.textContent='ترجمه آنلاین دریافت نشد.')}}
-function stop(){if(audio){audio.pause();audio.onended=null;audio=null}queue=[];qi=0;document.querySelectorAll('.ayah.active').forEach(x=>x.classList.remove('active'));status('تلاوت متوقف شد.')}
-async function fetchAudio(a){let id=reciters[$('reciter').value].id;let r=await fetch(API+'/ayah/'+a.number+'/'+id);if(!r.ok)throw Error('HTTP '+r.status);let j=await r.json();let url=j.data&&j.data.audio;if(!url)throw Error('no audio');return url}
-async function playAyah(a,el){stop();el.classList.add('active');status('در حال دریافت صوت آیهٔ '+fa(a.numberInSurah)+'…');try{let url=await fetchAudio(a);audio=new Audio(url);audio.onended=()=>el.classList.remove('active');audio.onerror=()=>status('پخش این صوت ممکن نشد؛ منبع آنلاین در دسترس نیست.',true);await audio.play();status(reciters[$('reciter').value].name+' — آیهٔ '+fa(a.numberInSurah))}catch(e){el.classList.remove('active');status('برای این قاری/آیه صوت قابل دریافت نیست؛ قاری دیگری را امتحان کنید.',true)}}
-async function nextAudio(){if(qi>=queue.length){status('تلاوت پیوستهٔ صفحه پایان یافت.');return}let a=queue[qi++];try{let url=await fetchAudio(a);audio=new Audio(url);audio.onended=nextAudio;audio.onerror=()=>status('خطا در پخش صوت پیوسته.',true);await audio.play();status('تلاوت پیوسته: آیهٔ '+fa(a.numberInSurah))}catch(e){status('صوت این قاری در این لحظه در دسترس نیست.',true)}}
-$('go').onclick=load;$('page').onkeydown=e=>{if(e.key==='Enter')load()};$('surah').onchange=e=>{if(e.target.value){$('page').value=surahPages[Number(e.target.value)-1];load();e.target.value=''}};$('translate').onclick=()=>{showTranslation=!showTranslation;$('translate').textContent='ترجمه: '+(showTranslation?'روشن':'خاموش');document.querySelectorAll('.translation').forEach(e=>e.classList.toggle('show',showTranslation));if(showTranslation)loadTranslation()};$('playPage').onclick=()=>{stop();queue=ayahs.slice();qi=0;if(queue.length)nextAudio();else status('آیه‌ای برای پخش وجود ندارد.',true)};$('stop').onclick=stop;$('mode').onclick=()=>{mode=mode==='text'?'image':'text';document.body.classList.toggle('imagemode',mode==='image');$('mode').textContent=mode==='image'?'نمایش متن و ترجمه':'نمایش تصویر صفحه';if(mode==='image')pageImage()};$('zoomIn').onclick=()=>{zoom=Math.min(2.5,zoom+.2);$('pageImage').style.width=(zoom*100)+'%'};$('zoomOut').onclick=()=>{zoom=Math.max(.5,zoom-.2);$('pageImage').style.width=(zoom*100)+'%'};$('zoomReset').onclick=()=>{zoom=1;$('pageImage').style.width='100%'};window.onkeydown=e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||''))return;if(e.key==='ArrowLeft'){$('page').value=page+1;load()}if(e.key==='ArrowRight'){$('page').value=page-1;load()}};
+let playbackId=0;
+function stop(){playbackId++;if(audio){audio.pause();audio.onended=null;audio.onerror=null;audio=null}queue=[];qi=0;document.querySelectorAll('.ayah.active').forEach(x=>x.classList.remove('active'));status('تلاوت متوقف شد.')}
+async function fetchAudio(number,reader){let r=await fetch(API+'/ayah/'+number+'/'+reader);if(!r.ok)throw Error('HTTP '+r.status);let j=await r.json();let url=j.data&&j.data.audio;if(!url)throw Error('no audio');return url}
+function tracks(a){return opensWithBasmala(a)?[{number:1,label:'بسم‌الله'},{number:a.number,label:'آیهٔ '+fa(a.numberInSurah)}]:[{number:a.number,label:'آیهٔ '+fa(a.numberInSurah)}]}
+function playAyah(a,el){stop();el.classList.add('active');queue=tracks(a);nextAudio(playbackId,reciters[$('reciter').value].id,el)}
+async function nextAudio(id,reader,el){if(id!==playbackId)return;if(qi>=queue.length){el?.classList.remove('active');status('تلاوت پایان یافت.');return}const t=queue[qi++];const fail=()=>{if(id!==playbackId)return;stop();status('پخش '+t.label+' ممکن نشد؛ اینترنت یا قاری انتخابی را بررسی کنید.',true)};try{status('در حال دریافت '+t.label+'…');const url=await fetchAudio(t.number,reader);if(id!==playbackId)return;audio=new Audio(url);audio.onended=()=>nextAudio(id,reader,el);audio.onerror=fail;await audio.play();if(id===playbackId)status('در حال پخش: '+t.label)}catch(e){fail()}}
+$('go').onclick=load;$('page').onkeydown=e=>{if(e.key==='Enter')load()};$('surah').onchange=e=>{if(e.target.value){$('page').value=surahPages[Number(e.target.value)-1];load();e.target.value=''}};$('translate').onclick=()=>{showTranslation=!showTranslation;$('translate').textContent='ترجمه: '+(showTranslation?'روشن':'خاموش');document.querySelectorAll('.translation').forEach(e=>e.classList.toggle('show',showTranslation));if(showTranslation)loadTranslation()};$('playPage').onclick=()=>{stop();queue=ayahs.flatMap(tracks);qi=0;if(queue.length)nextAudio(playbackId,reciters[$('reciter').value].id);else status('آیه‌ای برای پخش وجود ندارد.',true)};$('stop').onclick=stop;$('mode').onclick=()=>{mode=mode==='text'?'image':'text';document.body.classList.toggle('imagemode',mode==='image');$('mode').textContent=mode==='image'?'نمایش متن و ترجمه':'نمایش تصویر صفحه';if(mode==='image')pageImage()};$('zoomIn').onclick=()=>{zoom=Math.min(2.5,zoom+.2);$('pageImage').style.width=(zoom*100)+'%'};$('zoomOut').onclick=()=>{zoom=Math.max(.5,zoom-.2);$('pageImage').style.width=(zoom*100)+'%'};$('zoomReset').onclick=()=>{zoom=1;$('pageImage').style.width='100%'};window.onkeydown=e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||''))return;if(e.key==='ArrowLeft'){$('page').value=page+1;load()}if(e.key==='ArrowRight'){$('page').value=page-1;load()}};
 setup();load();
 </script>
 </body>
